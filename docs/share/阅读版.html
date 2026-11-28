@@ -1,0 +1,819 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MOTO GPS 复刻手册</title>
+<style>body{margin:0;background:#f4f6f8;color:#1b2733;font:16px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:980px;margin:auto;padding:30px 24px}nav{display:flex;gap:8px 18px;flex-wrap:wrap;padding:20px;background:#fff;border:1px solid #dce2e8;border-radius:10px}a{color:#155c9e;text-decoration:none}a:hover{text-decoration:underline}section{background:#fff;margin:24px 0;padding:28px;border:1px solid #dce2e8;border-radius:10px;scroll-margin:16px}h1{font-size:27px;line-height:1.4}h2{font-size:21px;margin-top:30px}h3{font-size:18px}table{border-collapse:collapse;width:100%;display:block;overflow:auto;font-size:14px}td,th{border:1px solid #dce2e8;padding:10px;text-align:left;min-width:90px}th{background:#f2f5f8}pre{background:#14202c;color:#edf2f6;padding:16px;border-radius:6px;overflow:auto;line-height:1.6;font-size:13px}code{font-family:ui-monospace,Menlo,monospace}p code,li code,td code{background:#edf1f4;padding:2px 4px;border-radius:3px}img{max-width:100%;height:auto}blockquote{border-left:3px solid #9cabba;padding-left:16px;color:#526274}@media(max-width:600px){main{padding:14px}section{padding:16px}h1{font-size:23px}}@media print{body{background:white}nav{display:none}section{border:0;padding:0;break-before:page}pre{white-space:pre-wrap;color:#172534;background:#edf1f4}a{color:inherit}}</style>
+<style>@page{size:A4;margin:15mm 14mm 16mm;@bottom-center{content:counter(page);font-size:9pt;color:#556477}}@media print{body{font-size:10.5pt;line-height:1.55}main{max-width:none;padding:0}main>p,nav{display:none}section{margin:15pt 0;padding:0;break-before:auto}h1{font-size:19pt;margin:20pt 0 8pt}h2{font-size:13pt;margin:12pt 0 4pt}h3{font-size:11pt}h1,h2,h3{break-after:avoid}p,ul,ol{margin:5pt 0}table{display:table;font-size:9pt;margin:7pt 0}thead{display:table-header-group}tr,img,pre{break-inside:avoid}td,th{min-width:0;padding:5pt;overflow-wrap:anywhere}code{overflow-wrap:anywhere}pre{font-size:8.5pt;padding:9pt;overflow:visible;overflow-wrap:anywhere}a{color:#155c9e}}</style>
+<main><nav><a href="#chapter-0">MOTO GPS 复刻手册</a><a href="#chapter-1">方案与架构</a><a href="#chapter-2">准备材料</a><a href="#chapter-3">NAS 与外网部署</a><a href="#chapter-4">固件与烧录</a><a href="#chapter-5">iPhone 安装与配置</a><a href="#chapter-6">验收与排错</a><a href="#chapter-7">修改入口与后续计划</a></nav><section id="chapter-0"><h1>MOTO GPS 复刻手册</h1>
+<p>2026-11-28 · 微雪 1.75C + iPhone + 自建网关</p>
+<h2>项目简介</h2>
+<p>这套设备把手机导航显示在车把圆屏上。iPhone 负责定位、搜索和路线进度，ESP32 负责显示、亮度和板载语音。地图服务放在自己的 NAS 上，通过 FRP 提供外网入口。</p>
+<pre><code class="language-text">准备材料 → 部署地图网关 → 烧录圆屏 → 安装 iPhone App → 配对验收
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>你现在要做什么</th>
+<th>阅读入口</th>
+<th>完成后应得到什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>了解方案和项目来源</td>
+<td><a href="#chapter-1">01 方案与架构</a></td>
+<td>能讲清手机、网关、圆屏各自负责什么</td>
+</tr>
+<tr>
+<td>确认设备和环境</td>
+<td><a href="#chapter-2">02 准备材料</a></td>
+<td>对应板型、开发工具和个人配置齐全</td>
+</tr>
+<tr>
+<td>搭建外网服务</td>
+<td><a href="#chapter-3">03 NAS 与外网</a></td>
+<td>手机移动数据可访问自己的网关</td>
+</tr>
+<tr>
+<td>构建和烧录</td>
+<td><a href="#chapter-4">04 固件与烧录</a></td>
+<td>圆屏启动、显示、亮度和音频可验收</td>
+</tr>
+<tr>
+<td>安装手机端</td>
+<td><a href="#chapter-5">05 iPhone 安装</a></td>
+<td>自己签名的 App 可连接自己的服务</td>
+</tr>
+<tr>
+<td>检查结果或定位故障</td>
+<td><a href="#chapter-6">06 验收与排错</a></td>
+<td>知道断在哪一层，能提供对应证据</td>
+</tr>
+<tr>
+<td>后续修改和升级</td>
+<td><a href="#chapter-7">07 修改与后续计划</a></td>
+<td>能定位代码、评估影响并按顺序改动</td>
+</tr>
+</tbody>
+</table>
+<h2>功能概览</h2>
+<p>本项目基于 Maler X 的 MOTO GPS · Waveshare Edition，包含以下功能。</p>
+<ul>
+<li>导航页收敛为单一主界面，保留路线、转向距离、路名和周边地图。</li>
+<li>上下滑动调亮度，设置保存到设备。</li>
+<li>ESP32 通过 ES8311 和板载扬声器播放固定中文导航提示。</li>
+<li>补齐中文路名字库，处理 LVGL 大字体位图索引。</li>
+<li>地图后台改为 NAS Docker 部署，复用已有 FRPC 映射。</li>
+<li>iPhone 支持为指定公网 HTTP 网关配置例外，同时保留 HTTPS 使用方式。</li>
+</ul>
+<h2>使用范围</h2>
+<p>当前路线来自高德普通驾车服务。摩托车禁限行规则、真实道路限速、红绿灯倒计时仍待接入。音频使用固定短语，任意道路名播报需要增加语音合成链路。</p>
+<p>锁屏、长时间骑行、阳光下的可读性和噪声中的播报效果按验收表检查。</p>
+<p>项目原创部分沿用 PolyForm Noncommercial 1.0.0。署名、第三方材料和地图数据许可见项目根目录 <code>LICENSE.md</code>、<code>NOTICE</code>、<code>THIRD_PARTY_NOTICES.md</code> 和 <code>LICENSES/</code>。</p></section><section id="chapter-1"><h1>方案与架构</h1>
+<h2>1. 项目身份</h2>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>来源</th>
+<th>复刻范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原项目</td>
+<td>Maler X，MOTO GPS · Waveshare Edition</td>
+<td>基于上游提交 <code>2ddc164</code></td>
+</tr>
+<tr>
+<td>硬件</td>
+<td>Waveshare ESP32-S3-Touch-AMOLED-1.75C</td>
+<td>成品板，32 MB Flash、8 MB PSRAM、466×466 AMOLED</td>
+</tr>
+<tr>
+<td>原有软件</td>
+<td>iOS、共享 C++ 导航核心、BLE、LVGL、Node 网关</td>
+<td>沿用原模块</td>
+</tr>
+<tr>
+<td>功能改动</td>
+<td>NAS 部署、单页导航、亮度、板载语音、中文字体、HTTP 网关</td>
+<td>对应本文的复刻版本</td>
+</tr>
+</tbody>
+</table>
+<p>原作者署名见 <code>NOTICE</code>。手册适用于微雪板和 iPhone 的组合。<a href="https://github.com/mx3353672833-debug/moto-gps-waveshare">上游项目</a></p>
+<h2>2. 组件关系</h2>
+<p><img alt="系统架构" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDQwIiBoZWlnaHQ9IjQzMCIgdmlld0JveD0iMCAwIDEwNDAgNDMwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+CiAgPHRpdGxlIGlkPSJ0aXRsZSI+TU9UTyBHUFMg57O757uf5p625p6EPC90aXRsZT4KICA8ZGVzYyBpZD0iZGVzYyI+6auY5b635ZKM5Zyw5Zu+5pWw5o2u6L+b5YWlIE5BUyDnvZHlhbPvvIznu48gRlJQIOWIsCBpUGhvbmXvvIxpUGhvbmUg6YCa6L+HIEJMRSDpqbHliqggRVNQMzIg55qE5pi+56S65ZKM5aOw6Z+z44CCPC9kZXNjPgogIDxkZWZzPjxtYXJrZXIgaWQ9ImFycm93IiBtYXJrZXJXaWR0aD0iOCIgbWFya2VySGVpZ2h0PSI4IiByZWZYPSI3IiByZWZZPSI0IiBvcmllbnQ9ImF1dG8iPjxwYXRoIGQ9Ik0wIDBMOCA0TDAgOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTU2NDc3IiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvbWFya2VyPjwvZGVmcz4KICA8cmVjdCB3aWR0aD0iMTA0MCIgaGVpZ2h0PSI0MzAiIHJ4PSIxNCIgZmlsbD0iI2Y1ZjdmYSIvPgogIDxnIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLEJsaW5rTWFjU3lzdGVtRm9udCwnUGluZ0ZhbmcgU0MnLCdNaWNyb3NvZnQgWWFIZWknLHNhbnMtc2VyaWYiIGZpbGw9IiMxNzI1MzQiPgogICAgPHRleHQgeD0iMzAiIHk9IjQwIiBmb250LXNpemU9IjIzIiBmb250LXdlaWdodD0iNjAwIj7miYvmnLrotJ/otKPlr7zoiKrvvIzlnIblsY/otJ/otKPlkYjnjrA8L3RleHQ+CiAgICA8ZyBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSIjYzlkMmRjIiBzdHJva2Utd2lkdGg9IjEuNSI+CiAgICAgIDxyZWN0IHg9IjMwIiB5PSI5MCIgd2lkdGg9IjIwNSIgaGVpZ2h0PSIxMjAiIHJ4PSIxMCIvPgogICAgICA8cmVjdCB4PSIyODUiIHk9IjkwIiB3aWR0aD0iMjA1IiBoZWlnaHQ9IjEyMCIgcng9IjEwIi8+CiAgICAgIDxyZWN0IHg9IjU0MCIgeT0iOTAiIHdpZHRoPSIyMDUiIGhlaWdodD0iMTIwIiByeD0iMTAiLz4KICAgICAgPHJlY3QgeD0iNzk1IiB5PSI5MCIgd2lkdGg9IjIxNSIgaGVpZ2h0PSIxMjAiIHJ4PSIxMCIvPgogICAgICA8cmVjdCB4PSI1NDAiIHk9IjI5MCIgd2lkdGg9IjIwNSIgaGVpZ2h0PSI5MCIgcng9IjEwIi8+CiAgICAgIDxyZWN0IHg9Ijc5NSIgeT0iMjc1IiB3aWR0aD0iMjE1IiBoZWlnaHQ9IjExNSIgcng9IjEwIi8+CiAgICA8L2c+CiAgICA8ZyBmb250LXNpemU9IjE5IiBmb250LXdlaWdodD0iNjAwIj4KICAgICAgPHRleHQgeD0iNDgiIHk9IjEyMyI+5aSW6YOo5pWw5o2uPC90ZXh0Pjx0ZXh0IHg9IjMwMyIgeT0iMTIzIj5OQVMgwrcgTm9kZSDnvZHlhbM8L3RleHQ+CiAgICAgIDx0ZXh0IHg9IjU1OCIgeT0iMTIzIj5pUGhvbmU8L3RleHQ+PHRleHQgeD0iODEzIiB5PSIxMjMiPkVTUDMyLVMzPC90ZXh0PgogICAgICA8dGV4dCB4PSI1NTgiIHk9IjMyMiI+5omL5py657O757uf5pyN5YqhPC90ZXh0Pjx0ZXh0IHg9IjgxMyIgeT0iMzA4Ij7mmL7npLrkuI7mnb/ovb3lo7Dpn7M8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBmb250LXNpemU9IjE1IiBmaWxsPSIjNDg1OTZiIj4KICAgICAgPHRleHQgeD0iNDgiIHk9IjE1NCI+6auY5b6377ya5Zyw54K544CB6Lev57q/44CB6Lev5Ya1PC90ZXh0Pjx0ZXh0IHg9IjQ4IiB5PSIxODEiPk9TTSAvIFByb3RvbWFwcyDlupXlm748L3RleHQ+CiAgICAgIDx0ZXh0IHg9IjMwMyIgeT0iMTU0Ij5LZXnjgIHmlbDmja7ovazmjaLjgIHnvJPlrZg8L3RleHQ+PHRleHQgeD0iMzAzIiB5PSIxODEiPjg3ODcg4oaSIE5BUyA4MDAxPC90ZXh0PgogICAgICA8dGV4dCB4PSI1NTgiIHk9IjE1NCI+5pCc57Si44CB5a6a5L2N44CB5a+86Iiq6L+b5bqmPC90ZXh0Pjx0ZXh0IHg9IjU1OCIgeT0iMTgxIj7lrozmlbTot6/nur/jgIHlnLDlm77nqpflj6M8L3RleHQ+CiAgICAgIDx0ZXh0IHg9IjgxMyIgeT0iMTU0Ij5CTEUg5o6l5pS244CBTFZHTOOAgeS6ruW6pjwvdGV4dD48dGV4dCB4PSI4MTMiIHk9IjE4MSI+6K+t6Z+z6LCD5bqm44CBSU1VIOi+heWKqTwvdGV4dD4KICAgICAgPHRleHQgeD0iNTU4IiB5PSIzNTMiPkNvcmVMb2NhdGlvbiAvIE1hcEtpdDwvdGV4dD4KICAgICAgPHRleHQgeD0iODEzIiB5PSIzNDAiPkNPNTMwMCBBTU9MRUQg5ZyG5bGPPC90ZXh0Pjx0ZXh0IHg9IjgxMyIgeT0iMzY3Ij5JMlMg4oaSIEVTODMxMSDihpIg5oms5aOw5ZmoPC90ZXh0PgogICAgPC9nPgogICAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTU2NDc3IiBzdHJva2Utd2lkdGg9IjIiIG1hcmtlci1lbmQ9InVybCgjYXJyb3cpIj4KICAgICAgPHBhdGggZD0iTTIzNSAxNTBIMjc5Ii8+PHBhdGggZD0iTTQ5MCAxNTBINTM0Ii8+PHBhdGggZD0iTTc0NSAxNTBINzg5Ii8+CiAgICAgIDxwYXRoIGQ9Ik02NDAgMjkwVjIxOCIvPjxwYXRoIGQ9Ik05MDAgMjEwVjI2NyIvPgogICAgPC9nPgogICAgPGcgZm9udC1zaXplPSIxMyIgZmlsbD0iIzQ4NTk2YiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+CiAgICAgIDx0ZXh0IHg9IjUxMiIgeT0iMjM1Ij5OQVMg4oaSIEZSUEMg4oaSIOWFrOe9kSA5NTkyIOKGkiDmiYvmnLo8L3RleHQ+CiAgICAgIDx0ZXh0IHg9Ijc3MCIgeT0iNzgiPkJMRSB2MTwvdGV4dD4KICAgIDwvZz4KICAgIDx0ZXh0IHg9IjMwIiB5PSI0MTAiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiM2Njc5OGQiPuWbvuS4reS4uuekuuS+i+err+WPo++8jOmDqOe9suaXtuS9v+eUqOiHquW3seeahOWFrOe9keWcsOWdgOOAgeerr+WPo+WSjOmrmOW+tyBXZWIg5pyN5YqhIEtleeOAgjwvdGV4dD4KICA8L2c+Cjwvc3ZnPgo=" /></p>
+
+<table>
+<thead>
+<tr>
+<th>部件</th>
+<th>保存什么</th>
+<th>对外输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网关</td>
+<td>高德 Key、地图缓存</td>
+<td>JSON 地点、路线和地图瓦片</td>
+</tr>
+<tr>
+<td>iPhone</td>
+<td>定位、完整路线、当前导航状态、网关地址</td>
+<td>BLE 导航快照、局部路线、道路建筑场景</td>
+</tr>
+<tr>
+<td>ESP32</td>
+<td>字体、固定语音、亮度、蓝牙配对状态</td>
+<td>圆屏画面和语音</td>
+</tr>
+</tbody>
+</table>
+<p>ESP32 的日常导航通过 BLE 取得数据。自建网关地址和高德 Key 配置在手机与服务端。</p>
+<h2>3. 三条运行链路</h2>
+<h3>搜索与导航</h3>
+<p>用户输入地点 → <code>GET /v1/places</code> → 选择终点 → 获取手机新位置 → <code>POST /v1/route-options</code> → 选择路线 → 共享 C++ 核心计算进度 → BLE 发到圆屏。</p>
+<p><code>/v1/routes</code> 提供单路线，候选路线接口可返回最多三条路线。手机负责偏航检测、重算和路线更新。iPhone 断网后能否继续，取决于已取得的路线和缓存；新搜索、重新规划和未缓存地图仍依赖网络。</p>
+<h3>周边地图</h3>
+<p>手机按位置选择 z15 瓦片 → 网关读取 PMTiles → 提取道路和建筑 → 手机缓存并裁剪附近窗口 → BLE <code>MapScene</code> → 圆屏绘制。</p>
+<p>CoreLocation 使用 WGS84。高德与圆屏路线几何涉及 GCJ-02；转换入口分别位于 <code>backend/src/coordinates.js</code>、<code>shared/coordinates/</code>。改地图源时同时检查路线和背景的坐标。</p>
+<h3>语音与亮度</h3>
+<p>导航快照 → <code>NavigationVoiceScheduler</code> → 播放队列 → 固定 PCM → ES8311。距离阈值为 350、120、60、20 米，对应“三百米、一百米、五十米、现在”短语；两次播报间有 2.5 秒冷却。</p>
+<p>圆屏上下滑动 → 10% 步进 → CO5300 <code>0x51</code> 亮度命令 → NVS 保存。范围为 10%–100%。</p>
+<h2>4. 源码入口</h2>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>主要文件或目录</th>
+<th>修改时的关联项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP 路由</td>
+<td><code>backend/src/gateway.js</code></td>
+<td>输入校验、限流、响应协议、iOS 解码</td>
+</tr>
+<tr>
+<td>高德与地图源</td>
+<td><code>backend/src/amap-*.js</code>、<code>map-tiles.js</code></td>
+<td>坐标、上游失败、缓存</td>
+</tr>
+<tr>
+<td>iPhone 编排</td>
+<td><code>platforms/ios/App/AppModel.swift</code></td>
+<td>搜索、定位、选路、BLE</td>
+</tr>
+<tr>
+<td>网关配置</td>
+<td><code>GatewayConfiguration.swift</code>、<code>Info.plist</code>、<code>project.yml</code></td>
+<td>地址校验与系统 HTTP 例外</td>
+</tr>
+<tr>
+<td>BLE</td>
+<td><code>shared/ble_protocol/</code>、两端 BLE Adapter</td>
+<td>版本、分片、CRC、容量、兼容性</td>
+</tr>
+<tr>
+<td>设备桥接</td>
+<td><code>platforms/esp32/main/phone_nav_bridge.cpp</code></td>
+<td>协议到显示和语音的数据转换</td>
+</tr>
+<tr>
+<td>界面</td>
+<td><code>shared/nav_ui/src/moto_nav_ui.cpp</code></td>
+<td>Presenter、文字、手势、容量</td>
+</tr>
+<tr>
+<td>音频</td>
+<td><code>platforms/esp32/main/navigation_voice.*</code>、<code>voice_prompt_player.*</code></td>
+<td>触发规则、队列、音量、PCM</td>
+</tr>
+<tr>
+<td>板级资源</td>
+<td><code>board_port_waveshare_1_75c.cpp</code></td>
+<td>显示、触摸、供电、BSP</td>
+</tr>
+</tbody>
+</table>
+<p>协议细节以源码包内 <code>shared/protocol/ble-navigation-v1.md</code> 为准。</p>
+<h2>5. 设计取舍</h2>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>实现方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>地图缓存随容器更新保留</td>
+<td>NAS 使用 Docker 持久卷保存地图瓦片</td>
+</tr>
+<tr>
+<td>外网访问地图接口</td>
+<td>容器 8787 绑定 NAS 8001，沿现有 FRP TCP 映射转发</td>
+</tr>
+<tr>
+<td>iPhone 接入 HTTP 网关</td>
+<td>App 校验指定主机和端口，iOS 按 IP 配置 ATS 例外</td>
+</tr>
+<tr>
+<td>显示动态中文路名</td>
+<td>扩大 CJK 字库，启用 LVGL 大位图索引</td>
+</tr>
+<tr>
+<td>圆屏独立播报转向</td>
+<td>固定 PCM 与独立播放任务，根据路线状态和距离调度</td>
+</tr>
+</tbody>
+</table>
+<h2>6. 当前边界</h2>
+<p>当前公网 HTTP 方式携带明文地点和定位请求。公网长期使用的后续工作包括 HTTPS、鉴权、配额与告警。FRP 提供端口转发，TCP 映射自身不会为应用增加 HTTPS。</p>
+<p>高德 Key 存在 NAS 环境文件中。iPhone 通过网关间接调用高德服务。</p></section><section id="chapter-2"><h1>准备材料</h1>
+<h2>1. 复刻对象</h2>
+<p>准备硬件与账号 → 核对版本 → 填写个人配置 → 开始部署。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>规格</th>
+<th>准备事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>开发板</td>
+<td>Waveshare ESP32-S3-Touch-AMOLED-1.75C</td>
+<td>核对完整型号、32 MB Flash、8 MB PSRAM</td>
+</tr>
+<tr>
+<td>手机</td>
+<td>iPhone，iOS 17 及以上</td>
+<td>开启定位、蓝牙；使用自己的 Apple 签名</td>
+</tr>
+<tr>
+<td>开发电脑</td>
+<td>macOS + Xcode</td>
+<td>构建 iOS；USB 数据线连接板和手机</td>
+</tr>
+<tr>
+<td>后端设备</td>
+<td>飞牛 NAS，x86_64，Docker/Compose</td>
+<td>其他 Linux Docker 主机可按同样端口关系部署，需自行验证</td>
+</tr>
+<tr>
+<td>外网入口</td>
+<td>已有 FRPC/FRPS</td>
+<td>确认获准使用的公网端口、本地目标和在线状态</td>
+</tr>
+<tr>
+<td>地图凭据</td>
+<td>高德 Web 服务 Key</td>
+<td>在高德控制台申请对应类型 Key，配置配额</td>
+</tr>
+<tr>
+<td>扬声器</td>
+<td>当前板载音频链路</td>
+<td>核对实物喇叭连接；软件写入成功后仍要现场听音</td>
+</tr>
+</tbody>
+</table>
+<p>目标板与 BSP 资料入口保存在 <code>platforms/esp32/README.md</code>。其他 ESP32-S3 板需要重新适配显示、音频、供电、引脚和分区。</p>
+<h2>2. 工具版本</h2>
+<table>
+<thead>
+<tr>
+<th>工具或依赖</th>
+<th>版本</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ESP-IDF</td>
+<td>5.5.5</td>
+<td>固件固定版本</td>
+</tr>
+<tr>
+<td>Waveshare BSP</td>
+<td>3.0.0</td>
+<td>由 Component Manager 和锁文件解析</td>
+</tr>
+<tr>
+<td>LVGL</td>
+<td>9.5.0，提交 <code>85aa60d18b3d5e5588d7b247abf90198f07c8a63</code></td>
+<td>源码包内附所用子模块源码</td>
+</tr>
+<tr>
+<td>Node.js</td>
+<td>≥20</td>
+<td>可复用 NAS 已缓存镜像，运行 <code>node --version</code> 核对版本</td>
+</tr>
+<tr>
+<td>Xcode</td>
+<td>本次 iPhone 目标使用 Xcode 26.2 编译通过</td>
+<td>系统及手机版本需被本机 Xcode 支持</td>
+</tr>
+<tr>
+<td>XcodeGen</td>
+<td>用于生成个人 Xcode 工程</td>
+<td>复刻包移除个人生成工程</td>
+</tr>
+<tr>
+<td>Python 3</td>
+<td>iOS 配置工具</td>
+<td>使用标准库</td>
+</tr>
+</tbody>
+</table>
+<p>ESP-IDF 安装脚本会按芯片安装工具；组件和 npm 依赖首次下载需要网络。源码压缩包包含项目源码和 LVGL，SDK 和工具链仍由复刻者准备。</p>
+<h2>3. 先记下这些配置</h2>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>说明</th>
+<th>文档示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NAS 项目目录</td>
+<td>在飞牛文件管理器中确认真实路径</td>
+<td>自己创建的 <code>moto-gps</code> 目录</td>
+</tr>
+<tr>
+<td>NAS 主机端口</td>
+<td>FRPC 要连接的端口</td>
+<td><code>8001</code></td>
+</tr>
+<tr>
+<td>容器内部端口</td>
+<td>Node 服务监听</td>
+<td><code>8787</code></td>
+</tr>
+<tr>
+<td>FRP 公网端口</td>
+<td>由 FRPS 分配</td>
+<td><code>9592</code></td>
+</tr>
+<tr>
+<td>公网根地址</td>
+<td>手机填写的完整 URL</td>
+<td><code>http://203.0.113.10:9592/</code></td>
+</tr>
+<tr>
+<td>iOS Bundle ID</td>
+<td>自己使用的唯一标识</td>
+<td><code>com.yourname.motogps</code></td>
+</tr>
+<tr>
+<td>Apple Team</td>
+<td>Xcode 中自己的 Team</td>
+<td>自行填写</td>
+</tr>
+</tbody>
+</table>
+<p><code>203.0.113.10</code> 是示例地址，操作时换成自己的公网服务器地址。</p>
+<h2>4. 分阶段完成</h2>
+<ol>
+<li>服务端：本地健康检查和公网业务接口成功。</li>
+<li>固件端：备份、烧录、启动、外设和实物验收。</li>
+<li>手机端：自己的签名安装，搜索和选路成功。</li>
+<li>联动：手机配对圆屏，真实路线与地图持续更新。</li>
+</ol>
+<p>上游克隆方式供对照：</p>
+<pre><code class="language-bash">git clone --recurse-submodules https://github.com/mx3353672833-debug/moto-gps-waveshare.git
+</code></pre>
+<p>该命令取得上游版本。下面的操作使用带有 <code>deploy/replica/</code> 和 <code>scripts/replica/</code> 的复刻源码。</p></section><section id="chapter-3"><h1>NAS 与外网部署</h1>
+<h2>1. 端口关系</h2>
+<pre><code class="language-text">iPhone → 公网服务器:9592 → FRPC → NAS 127.0.0.1:8001 → 容器:8787
+</code></pre>
+<p>三个端口分别属于公网、NAS、容器。<code>8787</code> 保留给 Node；NAS 主机绑定 <code>8001</code> 对接已有 FRPC。公网端口以自己获准使用的配置为准。</p>
+<p>在 <code>deploy/replica/</code> 启动地图服务。FRPC 的目标和公网端口在第 6 步配置。</p>
+<h2>2. 在 NAS 准备源码</h2>
+<p>把复刻源码包解压到 NAS 的独立目录。通过 SSH 登录，进入这个目录；后续命令都在 NAS 项目根目录执行。</p>
+<pre><code class="language-bash">pwd
+ls backend/package.json deploy/replica/compose.yaml
+sudo docker image ls
+</code></pre>
+<p>NAS 账号没有 home 目录时，可以先在文件管理器创建项目目录并使用真实路径。SSH 公钥安装需要可写的 home；该问题与 Node 服务启动分开处理。</p>
+<h2>3. 选择已有 Node 镜像</h2>
+<p>如果 NAS 已有 <code>node:latest</code>，先检查版本和镜像 ID。</p>
+<pre><code class="language-bash">sudo docker run --rm --pull=never node:latest node --version
+sudo docker image inspect node:latest --format '{{.Id}}'
+</code></pre>
+<p>Node 需为 20 或更高版本。记录版本和镜像 ID；<code>latest</code> 标签会随下载变化。</p>
+<p>如果本机没有 Node 镜像，在 NAS 镜像管理中取得可用镜像，再执行版本检查。只凭镜像站名称无法判断当前网络是否可达。离线迁移时，镜像架构需匹配 NAS，可在其他 Docker 主机使用 <code>docker save</code> 导出并在 NAS <code>docker load</code> 导入。</p>
+<h2>4. 配置与启动</h2>
+<pre><code class="language-bash">cp deploy/replica/.env.example deploy/replica/.env
+chmod 600 deploy/replica/.env
+</code></pre>
+<p>编辑 <code>.env</code>，填自己的高德 Key：</p>
+<pre><code class="language-dotenv">AMAP_WEB_SERVICE_KEY=填自己的高德Web服务Key
+MOTO_NODE_IMAGE=node:latest
+MOTO_HOST_PORT=8001
+MOTO_CONTAINER_NAME=moto-gps-gateway-8001
+</code></pre>
+<p>然后执行：</p>
+<pre><code class="language-bash">sudo bash deploy/replica/start.sh
+</code></pre>
+<p>脚本会检查镜像版本、检查项目依赖、必要时安装 npm 依赖，启动单个地图网关并检查本地服务。镜像使用本机缓存；首次 npm 安装仍需访问 npm 仓库。源码通过只读挂载提供给服务，地图缓存使用命名卷。</p>
+<p>在飞牛 <strong>Docker → 容器</strong> 中查看实际容器名；本模板通过 Compose 启动，也可在 Compose 项目中查看。若此前已经用 <code>docker run</code> 创建同名容器，先使用下节命令核对，按<a href="#chapter-7">迁移说明</a>选择维护方式。</p>
+<h2>5. 本地检查</h2>
+<pre><code class="language-bash">sudo docker ps -a --filter name=moto-gps-gateway-8001
+sudo docker logs --tail=80 moto-gps-gateway-8001
+curl --fail-with-body http://127.0.0.1:8001/healthz
+</code></pre>
+<p>健康结果应包含：</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;ok&quot;,&quot;provider&quot;:&quot;amap&quot;,&quot;ready_for_live_navigation&quot;:true}
+</code></pre>
+<p>这表示真实 provider 已配置。高德实际可用性还需要搜索和路线接口验证。</p>
+<h2>6. 接上 FRPC</h2>
+<p>已有 <code>127.0.0.1:8001 → 公网9592</code> 时，直接使用这条映射。</p>
+<p>首次配置的人在自己的 FRPC 增加一条独立 TCP 代理：</p>
+<pre><code class="language-toml">[[proxies]]
+name = &quot;moto-gps&quot;
+type = &quot;tcp&quot;
+localIP = &quot;127.0.0.1&quot;
+localPort = 8001
+remotePort = 9592
+</code></pre>
+<p>服务地址、凭据与获准端口沿用自己的 FRPC 主配置。<code>9592</code> 是本例业务入口；FRPS 控制连接端口另有用途。新增配置前保存原配置副本，保留其他代理条目。</p>
+<p>这个目标地址要求 FRPC 可以访问 NAS 主机回环地址。若 FRPC 自身运行在桥接容器里，<code>127.0.0.1</code> 指向该容器，需要自行配置主机网络或另一条可达路径。</p>
+<h2>7. 外网验收</h2>
+<p>在自己的电脑终端设置真实地址：</p>
+<pre><code class="language-bash">export MOTO_GATEWAY_URL='http://你的公网IP:9592/'
+bash scripts/replica/check_gateway.sh &quot;$MOTO_GATEWAY_URL&quot;
+</code></pre>
+<p>脚本检查健康、地点、候选路线和一块地图瓦片。再用手机关闭 Wi-Fi、使用移动数据访问自己的 <code>/healthz</code>，并在 App 测试连接。</p>
+<p>HTTP 明文方案与当前跑通链路一致。已有 HTTPS 反向代理的人可让 HTTPS 域名转发到公网业务端口，并让手机填写 HTTPS 根地址。该模板不自动申请证书或配置公网反向代理。</p>
+<h2>8. 日常操作</h2>
+<pre><code class="language-bash">sudo docker logs --tail=100 moto-gps-gateway-8001
+sudo docker restart moto-gps-gateway-8001
+</code></pre>
+<p>换 Key 后需要重建容器以重新读取环境变量。使用本模板时重新执行 <code>start.sh</code>。缓存卷独立于容器保留；备份 <code>.env</code> 时按密钥文件处理。</p></section><section id="chapter-4"><h1>固件与烧录</h1>
+<h2>1. 操作顺序</h2>
+<p>确认板型与容量 → 备份原厂固件 → 固定工具链 → 编译 → 烧录 → 检查启动 → 检查实物。</p>
+<p>本包提供当前固件源码。板型固定为 Waveshare ESP32-S3-Touch-AMOLED-1.75C，Flash 32 MB、Octal PSRAM 8 MB。这里的引脚和分区只用于该硬件。</p>
+<h2>2. 准备 ESP-IDF 5.5.5</h2>
+<p>本机已有 5.5.5 时，激活现有目录。首次安装可在自己的工具目录取得对应版本：</p>
+<pre><code class="language-bash">git clone --branch v5.5.5 --recursive https://github.com/espressif/esp-idf.git esp-idf-v5.5.5
+cd esp-idf-v5.5.5
+./install.sh esp32s3
+. ./export.sh
+idf.py --version
+</code></pre>
+<p>随后回到本包项目根目录。</p>
+<p>多版本按独立源码目录保存，激活需要的 <code>export.sh</code>，每个项目保留自己的 <code>sdkconfig</code> 和 <code>build</code>。<code>IDF_TOOLS_PATH</code> 默认的工具缓存可以复用相同版本工具，已有项目无需重复安装一份相同 SDK。</p>
+<p>确认源码包内 <code>third_party/lvgl/CMakeLists.txt</code> 存在。包内保留字体 C 源文件和 16 段 PCM，正常构建可以直接使用。</p>
+<h2>3. 确认串口与备份</h2>
+<p>Mac 连接开发板后：</p>
+<pre><code class="language-bash">ls /dev/cu.usbmodem*
+</code></pre>
+<p>把下方变量换成自己确认的板子串口。以下语法对应 IDF 5.5.5 环境中的 esptool 4.x：</p>
+<pre><code class="language-bash">export MOTO_SERIAL_PORT='/dev/cu.usbmodem实际编号'
+python -m esptool --chip esp32s3 --port &quot;$MOTO_SERIAL_PORT&quot; flash_id
+python -m esptool --chip esp32s3 --port &quot;$MOTO_SERIAL_PORT&quot; get_security_info
+</code></pre>
+<p>确认容量为 32 MB，且安全状态允许备份和写入，再保存整片：</p>
+<pre><code class="language-bash">mkdir -p backups
+python -m esptool --chip esp32s3 --port &quot;$MOTO_SERIAL_PORT&quot; \
+  read_flash 0 0x2000000 backups/waveshare-original.bin
+wc -c backups/waveshare-original.bin
+shasum -a 256 backups/waveshare-original.bin
+</code></pre>
+<p>备份大小应为 33,554,432 字节。另存文件和校验值，备份只由设备持有人保管。esptool 5.x 的子命令采用短横线形式，以实际版本帮助为准。</p>
+<h2>4. 编译和烧录</h2>
+<pre><code class="language-bash">idf.py -C platforms/esp32 build
+</code></pre>
+<p>首次构建会取得锁文件对应的组件。应用分区为 8 MiB；字体和语音增加镜像体积，需通过分区大小检查。</p>
+<p>接受替换原厂应用后执行：</p>
+<pre><code class="language-bash">idf.py -C platforms/esp32 -p &quot;$MOTO_SERIAL_PORT&quot; flash monitor
+</code></pre>
+<p>按 <code>Ctrl+]</code> 退出串口监视。当前布局包含 bootloader <code>0x0</code>、分区表 <code>0x8000</code>、应用 <code>0x10000</code>；具体写入参数以本次构建的 <code>flasher_args.json</code> 为准。日常更新使用项目生成的 flash 流程，整片擦除会清除亮度和配对等持久状态。</p>
+<h2>5. 分层验收</h2>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>需要看到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>写入</td>
+<td>所有写入段完成校验</td>
+</tr>
+<tr>
+<td>启动</td>
+<td>应用启动，Flash、PSRAM 初始化完成，无连续复位</td>
+</tr>
+<tr>
+<td>显示</td>
+<td>画面持续刷新，进入导航主界面或等待连接状态</td>
+</tr>
+<tr>
+<td>触摸</td>
+<td>上下滑动调亮度，重启后恢复所保存数值</td>
+</tr>
+<tr>
+<td>音频</td>
+<td>ES8311 初始化；现场能听到“语音导航已开启”</td>
+</tr>
+<tr>
+<td>BLE</td>
+<td>手机 App 能找到并连接 <code>MOTO GPS</code></td>
+</tr>
+<tr>
+<td>联动</td>
+<td>开始导航后路线、距离和路名更新；转向时听到对应动作</td>
+</tr>
+</tbody>
+</table>
+<p>串口中的音频写入记录用于确认驱动链路，物理声音和屏幕字形仍需设备旁的人确认。</p>
+<h2>6. 生成资源</h2>
+<p>改字库时执行：</p>
+<pre><code class="language-bash">bash scripts/generate_fonts.sh
+</code></pre>
+<p>字体覆盖 CJK 基本汉字区及常用中文标点；ASCII 使用字体回退。检查 <code>config/lv_conf.h</code> 与 ESP32 配置中的大位图索引开关，再重新编译。</p>
+<p>改固定语音时编辑 <code>scripts/generate_voice_prompts.sh</code>，在安装了对应中文音色与 ffmpeg 的 Mac 上运行。输出格式为 22050 Hz、单声道、16-bit signed little-endian PCM。包内资源来源与上游/第三方声明一起保留；再分发时核对实际语音生成工具的使用条款。</p></section><section id="chapter-5"><h1>iPhone 安装与配置</h1>
+<h2>1. 安装链路</h2>
+<p>服务端公网验收通过 → 配置个人地址和签名 → 生成工程 → Xcode 安装 → App 测试连接 → 配对圆屏。</p>
+<p>使用项目的 <code>platforms/ios/</code> 目录，通过自己的 Apple 账号在 Xcode 签名和安装。</p>
+<h2>2. 配置地址和签名</h2>
+<p>在 Mac 项目根目录执行，替换为自己的值：</p>
+<pre><code class="language-bash">python3 scripts/replica/configure_ios_gateway.py \
+  --url 'http://你的公网IPv4:9592/' \
+  --bundle-id 'com.yourname.motogps' \
+  --team '你的AppleTeamID'
+</code></pre>
+<p>已有 HTTPS 域名时，把 <code>--url</code> 改为完整的 HTTPS 根地址。</p>
+<p>脚本会先备份需要修改的配置，再同步更新：</p>
+<ul>
+<li><code>App/Info.plist</code> 的默认网关和 ATS 配置。</li>
+<li><code>project.yml</code> 的网关、ATS、Bundle ID、Team。</li>
+<li>HTTP 模式下的允许主机与端口常量。</li>
+</ul>
+<p>HTTP 模式要求明确 IPv4 和端口，系统例外按 IP 配置，业务请求按主机和端口校验。项目最低 iOS 17；该系统版本开始支持 ATS IP 例外，见 <a href="https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains">Apple 的 NSExceptionDomains 说明</a>。HTTP 请求中的地点和定位信息以明文传输。</p>
+<h2>3. 生成 Xcode 工程</h2>
+<p>安装 Xcode 并完成首次启动。没有 XcodeGen 时，使用自己的 Homebrew 安装：</p>
+<pre><code class="language-bash">brew install xcodegen
+cd platforms/ios
+xcodegen generate
+open MotoGPS.xcodeproj
+</code></pre>
+<p>Xcode 登录自己的 Apple 账号。在 <code>MotoGPS</code> Target 的 <strong>Signing &amp; Capabilities</strong> 中检查 Team 与 Bundle Identifier。免费账号签名的有效期、能力限制和重新安装要求，以 Xcode 当前提示和账号规则为准。</p>
+<h2>4. 安装到手机</h2>
+<ol>
+<li>数据线连接 iPhone，解锁并信任电脑。</li>
+<li>Xcode 顶部 Scheme 选择 <code>MotoGPS</code>，运行目标选择自己的 iPhone。</li>
+<li>按 <code>⌘R</code> 构建并安装。</li>
+<li>根据手机提示完成开发者模式或开发者信任，再运行 App。</li>
+<li>允许蓝牙与定位，开启精确位置。锁屏导航按 App 提示设置对应定位权限。</li>
+</ol>
+<p>签名失败时查看 Xcode 的完整错误，核对 Team、设备、Bundle ID 和账号能力。</p>
+<h2>5. 保存网关</h2>
+<p>打开 App 的 <strong>网关设置</strong>，填写完整根地址，例如：</p>
+<pre><code class="language-text">http://自己的公网IP:9592/
+</code></pre>
+<p>点击 <strong>测试连接</strong>，确认“已启用实时导航配置”，再保存。App 会自动拼接接口路径。用户保存值优先于工程默认值，覆盖安装后仍需确认旧地址。</p>
+<p>更换 HTTP 主机或端口时，先重新运行配置脚本并编译安装；已有 HTTPS 地址之间可通过 App 设置切换。</p>
+<h2>6. 配对和导航</h2>
+<ol>
+<li>圆屏上电，App 进入设备连接入口，选择 <code>MOTO GPS</code> 并接受系统配对提示。</li>
+<li>搜索终点，选中候选地点。</li>
+<li>等待当前位置和候选路线，选择路线，开始导航。</li>
+<li>检查圆屏的路线、转向距离、中文路名和语音。</li>
+<li>按<a href="#chapter-6">验收表</a>分别记录移动数据、Wi-Fi、锁屏和断连恢复。</li>
+</ol>
+<p>通过 BLE 连接设备；导航时 iPhone 保留完整路线，圆屏显示附近窗口。</p></section><section id="chapter-6"><h1>验收与排错</h1>
+<h2>1. 先分清故障所在层</h2>
+<pre><code class="language-text">NAS 本地接口 → 公网接口 → 手机 Safari → App 网关测试
+    → 地点搜索 → 手机定位 → 路线规划 → BLE → 屏幕和声音
+</code></pre>
+<p>每层成功只说明该层完成。健康接口成功后继续测业务接口；固件写入完成后继续看启动和实物。</p>
+<h2>2. 验收清单</h2>
+<pre><code class="language-text">日期：
+源码版本：
+板型与固件版本：
+iPhone / iOS / App 版本：
+Node 版本 / 镜像 ID：
+网络：移动数据 / 家中 Wi-Fi / 其他 Wi-Fi
+
+[ ] NAS 本地 /healthz
+[ ] 公网 /healthz
+[ ] 搜索终点
+[ ] 获得手机新位置
+[ ] 获取候选路线
+[ ] 地图瓦片与圆屏背景
+[ ] BLE 配对与导航数据更新
+[ ] 中文路名显示
+[ ] 亮度变化、重启保存
+[ ] 开机语音、开始导航语音
+[ ] 转向距离和动作播报
+[ ] 锁屏导航，记录持续时间
+[ ] BLE 断开与恢复
+[ ] 断网与恢复
+[ ] 连续运行一小时，记录复位/发热/音频/内存
+
+失败步骤：
+完整报错：
+复现频率：
+对应日志：
+</code></pre>
+<h2>3. 按现象排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先检查</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker 镜像下载 401 或超时</td>
+<td>镜像是否已缓存、实际 Node 版本</td>
+<td>用 <code>--pull=never</code> 验证本地镜像；网络下载单独解决</td>
+</tr>
+<tr>
+<td>容器退出</td>
+<td><code>docker logs --tail=100 容器名</code></td>
+<td>缺 Key 查 <code>.env</code>；缺模块查依赖；端口冲突查已有占用</td>
+</tr>
+<tr>
+<td>公网端口空响应</td>
+<td>NAS <code>127.0.0.1:8001/healthz</code></td>
+<td>本地成功后检查 FRPC 本地目标及进程网络空间</td>
+</tr>
+<tr>
+<td>健康成功，搜索失败</td>
+<td>高德实际错误码、Key 类型、配额</td>
+<td>健康中的 ready 只反映配置；按业务错误继续查</td>
+</tr>
+<tr>
+<td>搜索成功，路线失败</td>
+<td>手机精确定位权限、当前定位和错误提示</td>
+<td>区分获取位置失败与网关请求失败</td>
+</tr>
+<tr>
+<td>移动数据成功，Wi-Fi 失败</td>
+<td>同一手机 Wi-Fi 下的 Safari 健康检查</td>
+<td>再测 App；记录 Wi-Fi、代理/VPN、完整报错</td>
+</tr>
+<tr>
+<td>Safari 成功，App 测试失败</td>
+<td>已保存根地址、安装版本、ATS 配置</td>
+<td>HTTP 地址变化后重新生成配置和安装</td>
+</tr>
+<tr>
+<td>手机有路线，圆屏不更新</td>
+<td>BLE 是否已连接、握手和重组状态</td>
+<td>检查导航快照与场景是否持续提交</td>
+</tr>
+<tr>
+<td>字显示方框</td>
+<td>实际固件是否带新字库</td>
+<td>检查字形范围、大位图开关和烧录产物</td>
+</tr>
+<tr>
+<td>驱动写入成功但听不到</td>
+<td>喇叭、功放使能、音量、现场听音</td>
+<td>分别检查软件队列和物理音频链路</td>
+</tr>
+<tr>
+<td>亮度改了但重启丢失</td>
+<td>NVS 写入记录</td>
+<td>检查是否整片擦除或写入不同分区布局</td>
+</tr>
+</tbody>
+</table></section><section id="chapter-7"><h1>修改入口与后续计划</h1>
+<h2>1. 修改顺序</h2>
+<p>先明确用户看到的变化 → 找数据权威端 → 列出受影响模块 → 做最小改动 → 测试 → 在对应硬件验收。</p>
+<table>
+<thead>
+<tr>
+<th>想改什么</th>
+<th>首要入口</th>
+<th>关联模块</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>颜色、布局、路线粗细</td>
+<td><code>shared/nav_ui/src/moto_nav_ui.cpp</code></td>
+<td>Presenter、触摸、遮挡</td>
+<td>圆屏可读性和实机刷新</td>
+</tr>
+<tr>
+<td>默认亮度和手势</td>
+<td><code>app_main.cpp</code>、<code>board_port_waveshare_1_75c.cpp</code>、UI</td>
+<td>NVS、显示命令</td>
+<td>调节范围、重启保存</td>
+</tr>
+<tr>
+<td>中文字体</td>
+<td><code>scripts/generate_fonts.sh</code></td>
+<td>LVGL 大位图索引、固件分区</td>
+<td>动态路名、镜像容量</td>
+</tr>
+<tr>
+<td>语音短语、音量</td>
+<td><code>scripts/generate_voice_prompts.sh</code>、<code>voice_prompt_player.cpp</code></td>
+<td>PCM 格式、音频队列</td>
+<td>实际听感和峰值音量</td>
+</tr>
+<tr>
+<td>播报距离</td>
+<td><code>navigation_voice.cpp</code></td>
+<td>转向点状态、冷却</td>
+<td>一次性触发、偏航、到达</td>
+</tr>
+<tr>
+<td>网关地址</td>
+<td><code>scripts/replica/configure_ios_gateway.py</code></td>
+<td>默认配置、ATS、地址白名单</td>
+<td>保存、重启、四类接口</td>
+</tr>
+<tr>
+<td>搜索或路线策略</td>
+<td><code>backend/src/amap-*.js</code>、<code>AppModel.swift</code></td>
+<td>协议、坐标、请求限制</td>
+<td>多地点、多路线和错误回退</td>
+</tr>
+<tr>
+<td>BLE 新字段</td>
+<td><code>shared/ble_protocol/</code></td>
+<td>两端编解码、能力协商、分片</td>
+<td>旧端兼容、CRC、断连恢复</td>
+</tr>
+<tr>
+<td>换板</td>
+<td><code>board_port_*</code>、BSP、音频与分区</td>
+<td>所有外设及电源</td>
+<td>重新完成完整板级验收</td>
+</tr>
+</tbody>
+</table>
+<h2>2. 已运行容器的维护与迁移</h2>
+<p>本轮实际跑通采用 <code>docker run</code>，容器名 <code>moto-gps-gateway-8001</code>。新增的 <code>deploy/replica/</code> 是整理后的 Compose 模板，尚需在每位复刻者的 NAS 上验证。</p>
+<p>已有运行容器可以继续维护：</p>
+<pre><code class="language-bash">sudo docker logs --tail=100 moto-gps-gateway-8001
+sudo docker restart moto-gps-gateway-8001
+</code></pre>
+<p>迁移 Compose 前保存原启动参数、镜像 ID、Key 文件和缓存卷信息。可以先把模板端口改为一个经确认空闲的端口、容器名改为新的名字，验证新服务后再安排切换。旧容器保留时，原名字和主机端口不能同时被新容器占用。这个过程不会要求变更其他 FRPC 代理。</p>
+<h2>3. 后续工作按依赖推进</h2>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>解决的问题</th>
+<th>具体产出</th>
+<th>完成条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>实车基线</td>
+<td>当前主要是功能链路验证</td>
+<td>Wi-Fi/移动数据、锁屏、BLE、弱网、一小时记录</td>
+<td>失败有步骤和日志，关键用例重复通过</td>
+</tr>
+<tr>
+<td>公网运维</td>
+<td>明文访问、Key 配额与开放入口</td>
+<td>HTTPS、访问控制、限流、告警、恢复步骤</td>
+<td>证书、鉴权、配额和故障恢复有实测</td>
+</tr>
+<tr>
+<td>体验调整</td>
+<td>语音、夜间和可读性</td>
+<td>根据实测调整音量、阈值、字号和亮度</td>
+<td>同一路线前后记录可比较</td>
+</tr>
+<tr>
+<td>能力扩展</td>
+<td>任意路名语音、OTA、摩托车规则</td>
+<td>分别给出协议、存储和数据方案</td>
+<td>每项单独设计、实现并验收</td>
+</tr>
+</tbody>
+</table>
+<p>任意路名语音涉及手机 TTS 与音频传输或设备本地语音引擎；OTA 涉及双应用分区、资源空间和回退；摩托车规则涉及数据来源与路线策略。这三项各有独立前置条件。</p>
+<h2>4. 常用检查</h2>
+<p>在项目根目录执行：</p>
+<pre><code class="language-bash">cd backend
+npm ci
+npm test
+cd ..
+swift test --package-path platforms/ios
+cmake -S tests/native -B build-replica-native
+cmake --build build-replica-native
+ctest --test-dir build-replica-native --output-on-failure
+</code></pre>
+<p>原生测试覆盖共享逻辑；画面、声音、蓝牙和供电仍以实物为准。设备构建流程见固件篇，iPhone 工程生成和签名见安装篇。</p></section></main></html>

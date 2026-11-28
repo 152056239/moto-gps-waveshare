@@ -1,0 +1,37 @@
+name: moto-gps-replica
+services:
+  gateway:
+    image: ${MOTO_NODE_IMAGE:-node:latest}
+    pull_policy: never
+    container_name: ${MOTO_CONTAINER_NAME:-moto-gps-gateway-8001}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "src/server.js"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      MOTO_PROVIDER: amap
+      AMAP_WEB_SERVICE_KEY: ${AMAP_WEB_SERVICE_KEY:?fill deploy/replica/.env}
+      MOTO_MAP_PMTILES_URL: auto
+      MOTO_MAP_CACHE_DIR: /data/map-cache
+      MOTO_MAP_CACHE_MAX_BYTES: 1073741824
+      WEB_ORIGIN: ""
+    ports:
+      - "127.0.0.1:${MOTO_HOST_PORT:-8001}:8787"
+    volumes:
+      - ../../backend:/app:ro
+      - map-cache:/data/map-cache
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+volumes:
+  map-cache:
+    name: moto-gps-map-cache

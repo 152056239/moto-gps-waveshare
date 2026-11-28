@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="430" viewBox="0 0 1040 430" role="img" aria-labelledby="title desc">
+  <title id="title">MOTO GPS 系统架构</title>
+  <desc id="desc">高德和地图数据进入 NAS 网关，经 FRP 到 iPhone，iPhone 通过 BLE 驱动 ESP32 的显示和声音。</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke="#556477" stroke-width="1.5"/></marker></defs>
+  <rect width="1040" height="430" rx="14" fill="#f5f7fa"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" fill="#172534">
+    <text x="30" y="40" font-size="23" font-weight="600">手机负责导航，圆屏负责呈现</text>
+    <g fill="white" stroke="#c9d2dc" stroke-width="1.5">
+      <rect x="30" y="90" width="205" height="120" rx="10"/>
+      <rect x="285" y="90" width="205" height="120" rx="10"/>
+      <rect x="540" y="90" width="205" height="120" rx="10"/>
+      <rect x="795" y="90" width="215" height="120" rx="10"/>
+      <rect x="540" y="290" width="205" height="90" rx="10"/>
+      <rect x="795" y="275" width="215" height="115" rx="10"/>
+    </g>
+    <g font-size="19" font-weight="600">
+      <text x="48" y="123">外部数据</text><text x="303" y="123">NAS · Node 网关</text>
+      <text x="558" y="123">iPhone</text><text x="813" y="123">ESP32-S3</text>
+      <text x="558" y="322">手机系统服务</text><text x="813" y="308">显示与板载声音</text>
+    </g>
+    <g font-size="15" fill="#48596b">
+      <text x="48" y="154">高德：地点、路线、路况</text><text x="48" y="181">OSM / Protomaps 底图</text>
+      <text x="303" y="154">Key、数据转换、缓存</text><text x="303" y="181">8787 → NAS 8001</text>
+      <text x="558" y="154">搜索、定位、导航进度</text><text x="558" y="181">完整路线、地图窗口</text>
+      <text x="813" y="154">BLE 接收、LVGL、亮度</text><text x="813" y="181">语音调度、IMU 辅助</text>
+      <text x="558" y="353">CoreLocation / MapKit</text>
+      <text x="813" y="340">CO5300 AMOLED 圆屏</text><text x="813" y="367">I2S → ES8311 → 扬声器</text>
+    </g>
+    <g fill="none" stroke="#556477" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M235 150H279"/><path d="M490 150H534"/><path d="M745 150H789"/>
+      <path d="M640 290V218"/><path d="M900 210V267"/>
+    </g>
+    <g font-size="13" fill="#48596b" text-anchor="middle">
+      <text x="512" y="235">NAS → FRPC → 公网 9592 → 手机</text>
+      <text x="770" y="78">BLE v1</text>
+    </g>
+    <text x="30" y="410" font-size="13" fill="#66798d">图中为示例端口，部署时使用自己的公网地址、端口和高德 Web 服务 Key。</text>
+  </g>
+</svg>
